@@ -1,0 +1,196 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/hanken-grotesk';
+
+@source '../js';
+
+@source not '../../src';
+@source not '../../storage';
+@source not '../../target';
+@source not '../../import';
+
+@custom-variant dark (&:where(.sombre, .sombre *));
+
+:root {
+    --fond: #ffffff;
+    --cote: #f7f7f6;
+    --survol: #efefed;
+    --bord: #e6e6e3;
+    --texte: #22211e;
+    --doux: #73726c;
+    --encre: #2a4a9c;
+    --encre-pale: #eaeffa;
+    --alerte: #b3372b;
+    --trait: #c6c6c1;
+    --toile: #fbfbfa;
+    --b1: #3f62b5;
+    --b2: #2f8f83;
+    --b3: #8a6d3b;
+    --b4: #b0527a;
+    --b5: #6b8e23;
+    --b6: #7a5bb0;
+    --b7: #c0632f;
+    --b8: #4b8f4e;
+    --b9: #b5892a;
+    --b10: #4886a8;
+    --b11: #a34545;
+    --b12: #5f7486;
+    color-scheme: light;
+}
+
+.sombre {
+    --fond: #191918;
+    --cote: #1f1f1e;
+    --survol: #2a2a28;
+    --bord: #32322f;
+    --texte: #ecebe7;
+    --doux: #9c9b94;
+    --encre: #9db4f2;
+    --encre-pale: #262f47;
+    --alerte: #ef8b80;
+    --trait: #55544f;
+    --toile: #161615;
+    --b1: #7f9ce4;
+    --b2: #5bbcaf;
+    --b3: #c1a068;
+    --b4: #dc85a9;
+    --b5: #9dbf55;
+    --b6: #ab8fdd;
+    --b7: #e8925f;
+    --b8: #7dbd80;
+    --b9: #dcb457;
+    --b10: #7db6d6;
+    --b11: #d97c7c;
+    --b12: #94a9bb;
+    color-scheme: dark;
+}
+
+@theme inline {
+    --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+    --color-fond: var(--fond);
+    --color-cote: var(--cote);
+    --color-survol: var(--survol);
+    --color-bord: var(--bord);
+    --color-texte: var(--texte);
+    --color-doux: var(--doux);
+    --color-encre: var(--encre);
+    --color-encre-pale: var(--encre-pale);
+    --color-alerte: var(--alerte);
+    --color-toile: var(--toile);
+    --color-trait: var(--trait);
+}
+
+@layer base {
+    html {
+        background: var(--fond);
+        color: var(--texte);
+        font-family: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+        font-size: 15px;
+        -webkit-text-size-adjust: 100%;
+    }
+    body {
+        margin: 0;
+        overscroll-behavior: none;
+    }
+    button,
+    [role='button'],
+    summary {
+        cursor: pointer;
+    }
+    button:disabled {
+        cursor: default;
+    }
+    :focus-visible {
+        outline: 2px solid var(--encre);
+        outline-offset: 2px;
+    }
+    ::selection {
+        background: var(--encre-pale);
+    }
+    /* Sur iPhone, un champ de moins de 16 px fait zoomer la page. */
+    @media (max-width: 767px) {
+        input,
+        select,
+        textarea {
+            font-size: 16px !important;
+        }
+        .champ {
+            min-height: 44px;
+        }
+        body {
+            -webkit-tap-highlight-color: transparent;
+        }
+    }
+}
+
+@layer components {
+    .champ {
+        width: 100%;
+        border: 1px solid var(--bord);
+        border-radius: 7px;
+        background: var(--fond);
+        padding: 7px 10px;
+        font-size: 14px;
+        line-height: 20px;
+        outline: none;
+        transition: border-color 0.12s;
+    }
+    .champ::placeholder {
+        color: var(--doux);
+        opacity: 0.75;
+    }
+    .champ:focus {
+        border-color: var(--encre);
+        box-shadow: 0 0 0 3px var(--encre-pale);
+    }
+    select.champ {
+        appearance: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='1.6'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+        padding-right: 30px;
+    }
+    .case-arbre {
+        transition:
+            transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1),
+            opacity 0.2s,
+            border-color 0.12s;
+    }
+    .traits {
+        animation: apparaitre 0.4s ease-out;
+    }
+}
+
+@keyframes apparaitre {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes glisser {
+    from {
+        transform: translateX(24px);
+        opacity: 0;
+    }
+}
+
+@keyframes monter {
+    from {
+        transform: translateY(24px);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+@media print {
+    .pas-imprime {
+        display: none !important;
+    }
+}

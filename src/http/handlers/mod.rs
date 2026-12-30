@@ -1,0 +1,9 @@
+pub mod documents;
+pub mod entree;
+pub mod exports;
+pub mod historique;
+pub mod liens;
+pub mod pages;
+pub mod personnes;
+pub mod reglages;
+pub mod souvenirs;

@@ -1,0 +1,125 @@
+name: arbre-familial
+
+# Tout le projet : le site, la base Postgres, le stockage des documents (S3) et les sauvegardes.
+# Le script ./lancer.sh crée les secrets dans .env puis lance tout.
+
+x-site: &site
+    build: .
+    image: arbre-familial:local
+    restart: unless-stopped
+    environment: &reglages
+        APP_NAME: Arbre
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_KEY: ${APP_KEY:?Lance ./lancer.sh pour créer les secrets}
+        APP_URL: ${APP_URL:-http://localhost:8080}
+        APP_LOCALE: fr
+        APP_FALLBACK_LOCALE: fr
+        LOG_CHANNEL: stderr
+        LOG_LEVEL: info
+        DB_CONNECTION: postgres
+        DATABASE_URL: postgres://arbre:${POSTGRES_PASSWORD:?}@base:5432/arbre
+        SESSION_DRIVER: database
+        SESSION_LIFETIME: '43200'
+        CACHE_STORE: database
+        QUEUE_CONNECTION: sync
+        BCRYPT_ROUNDS: '12'
+        MAIL_MAILER: log
+        FILESYSTEM_DISK: s3
+        AWS_ACCESS_KEY_ID: ${S3_CLE:?}
+        AWS_SECRET_ACCESS_KEY: ${S3_SECRET:?}
+        AWS_DEFAULT_REGION: garage
+        AWS_BUCKET: arbre
+        AWS_ENDPOINT: http://stockage:3900
+        AWS_USE_PATH_STYLE_ENDPOINT: 'true'
+        TZ: Europe/Paris
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+
+services:
+    site:
+        <<: *site
+        depends_on:
+            base: { condition: service_healthy }
+            stockage: { condition: service_started }
+        ports:
+            # Seulement sur cette machine : c'est Tailscale ou Caddy qui ouvre l'accès en HTTPS.
+            - '127.0.0.1:${PORT:-8080}:8000'
+        volumes:
+            - type: bind
+              source: ./import
+              target: /import
+              read_only: true
+        networks: [dedans, dehors]
+        healthcheck:
+            test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/up']
+            interval: 10s
+            timeout: 5s
+            retries: 60
+            start_period: 120s
+
+    base:
+        image: postgres:17-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: arbre
+            POSTGRES_DB: arbre
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+        volumes: [base:/var/lib/postgresql/data]
+        networks: [dedans]
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U arbre -d arbre']
+            interval: 3s
+            timeout: 3s
+            retries: 40
+
+    stockage:
+        image: dxflrs/garage:v2.4.1
+        restart: unless-stopped
+        command: ['/garage', 'server', '--single-node', '--default-bucket']
+        environment:
+            GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?}
+            GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?}
+            GARAGE_DEFAULT_ACCESS_KEY: ${S3_CLE:?}
+            GARAGE_DEFAULT_SECRET_KEY: ${S3_SECRET:?}
+            GARAGE_DEFAULT_BUCKET: arbre
+        volumes:
+            - ./docker/garage.toml:/etc/garage.toml:ro
+            - stockage-meta:/var/lib/garage/meta
+            - stockage-documents:/var/lib/garage/data
+        networks: [dedans]
+
+    sauvegarde:
+        <<: *site
+        command: ['sauvegarder.sh']
+        depends_on:
+            site: { condition: service_healthy }
+        volumes:
+            - type: bind
+              source: ./sauvegardes
+              target: /sauvegardes
+        networks: [dedans]
+
+    # Pour un serveur avec un nom de domaine : DOMAINE=arbre.exemple.fr dans .env, puis --profile domaine
+    https:
+        image: caddy:2-alpine
+        profiles: [domaine]
+        restart: unless-stopped
+        environment:
+            DOMAINE: ${DOMAINE:-localhost}
+        ports: ['80:80', '443:443', '443:443/udp']
+        volumes:
+            - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+            - caddy:/data
+        networks: [dehors]
+        depends_on: [site]
+
+networks:
+    dedans: { internal: true }
+    dehors: {}
+
+volumes:
+    base:
+    stockage-meta:
+    stockage-documents:
+    caddy:

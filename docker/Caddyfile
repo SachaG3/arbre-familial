@@ -1,0 +1,8 @@
+# Seulement si le site a son propre nom de domaine : Caddy obtient et renouvelle le certificat HTTPS.
+{$DOMAINE} {
+	encode zstd gzip
+	request_body {
+		max_size 130MB
+	}
+	reverse_proxy site:8000
+}

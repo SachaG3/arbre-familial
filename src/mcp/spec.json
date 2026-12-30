@@ -1,0 +1,270 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Arbre familial",
+        "version": "1",
+        "description": "Lire l'arbre, ajouter des personnes, les relier et les compléter. Rien ne se supprime ici. Les personnes en vie montrent seulement leur nom et leurs liens."
+    },
+    "paths": {
+        "/personnes": {
+            "get": {
+                "summary": "Chercher des personnes. À faire avant tout ajout, pour ne pas créer de doublon.",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": { "type": "string" },
+                        "description": "Mots cherchés dans les prénoms, noms, métiers et lieux. Sans accents ni majuscules, ça marche aussi."
+                    },
+                    {
+                        "name": "branche",
+                        "in": "query",
+                        "schema": { "type": "string" },
+                        "description": "Nom ou numéro d'une branche."
+                    },
+                    {
+                        "name": "ne_entre",
+                        "in": "query",
+                        "schema": { "type": "array", "items": { "type": "integer" } },
+                        "description": "[1850, 1900]"
+                    },
+                    {
+                        "name": "sans",
+                        "in": "query",
+                        "schema": { "enum": ["parents", "naissance", "mort", "metier"] },
+                        "description": "Seulement ceux à qui il manque cette information."
+                    },
+                    {
+                        "name": "limite",
+                        "in": "query",
+                        "schema": { "type": "integer", "default": 50, "maximum": 1000 }
+                    },
+                    { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } }
+                ],
+                "responses": {
+                    "200": { "description": "{ total, personnes: [{ id, nom, naissance, mort, sexe, vie, branche }] }" }
+                }
+            },
+            "post": {
+                "summary": "Ajouter une personne, reliée ou non à quelqu'un.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "allOf": [
+                                    { "$ref": "#/components/schemas/Personne" },
+                                    {
+                                        "type": "object",
+                                        "required": ["prenoms"],
+                                        "properties": {
+                                            "lien": { "$ref": "#/components/schemas/Lien" },
+                                            "meme_si_doublon": {
+                                                "type": "boolean",
+                                                "default": false,
+                                                "description": "Une personne du même nom née la même année bloque l'ajout, sauf avec true."
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": { "description": "{ id, nom }" },
+                    "409": { "description": "Quelqu'un ressemble déjà à cette personne." },
+                    "422": { "description": "Une information ne va pas. Le message dit laquelle." }
+                }
+            }
+        },
+        "/personnes/{id}": {
+            "get": {
+                "summary": "La fiche complète : informations, texte, parents, conjoints, enfants, frères et sœurs, documents.",
+                "responses": { "200": { "description": "La fiche" }, "404": { "description": "Personne inconnue" } }
+            },
+            "patch": {
+                "summary": "Compléter ou corriger une fiche. Seuls les champs envoyés changent ; null en vide un.",
+                "requestBody": {
+                    "required": true,
+                    "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Personne" } } }
+                },
+                "responses": { "200": { "description": "{ id, nom }" } }
+            }
+        },
+        "/liens": {
+            "post": {
+                "summary": "Relier deux personnes qui sont déjà dans l'arbre.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "allOf": [
+                                    { "$ref": "#/components/schemas/Lien" },
+                                    {
+                                        "type": "object",
+                                        "required": ["avec"],
+                                        "properties": {
+                                            "avec": {
+                                                "type": "integer",
+                                                "description": "La personne qu'on relie. Elle devient `genre` de `personne`."
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": { "201": { "description": "{ ok }" } }
+            }
+        },
+        "/unions/{id}": {
+            "patch": {
+                "summary": "Préciser un couple : mariage, date, lieu, fin. Le numéro d'union est dans `conjoints` de la fiche.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["type"],
+                                "properties": {
+                                    "type": { "enum": ["mariage", "couple"] },
+                                    "date": { "$ref": "#/components/schemas/Quand" },
+                                    "lieu": { "type": "string" },
+                                    "fin": { "$ref": "#/components/schemas/Quand" },
+                                    "fin_type": { "enum": ["divorce", "separation"] }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": { "200": { "description": "{ ok }" } }
+            }
+        },
+        "/sources": {
+            "post": {
+                "summary": "Noter une preuve : un acte, un recensement, une page. Un lien et un texte, sans fichier.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["titre"],
+                                "properties": {
+                                    "titre": { "type": "string", "maxLength": 200 },
+                                    "type": {
+                                        "enum": [
+                                            "naissance",
+                                            "mariage",
+                                            "deces",
+                                            "recensement",
+                                            "militaire",
+                                            "photo",
+                                            "lettre",
+                                            "autre"
+                                        ]
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "maxLength": 400,
+                                        "description": "Où il se trouve : archives, cote, page."
+                                    },
+                                    "url": { "type": "string", "maxLength": 800 },
+                                    "description": { "type": "string", "maxLength": 6000 },
+                                    "personnes": { "type": "array", "items": { "type": "integer" } }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": { "201": { "description": "{ id }" } }
+            }
+        },
+        "/branches": {
+            "get": {
+                "summary": "Les branches de la famille.",
+                "responses": { "200": { "description": "[{ id, nom, description, personnes }]" } }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "Quand": {
+                "type": "string",
+                "maxLength": 80,
+                "examples": [
+                    "12 mars 1950",
+                    "mars 1950",
+                    "1950",
+                    "vers 1920",
+                    "avant 1900",
+                    "après 1870",
+                    "entre 1880 et 1885"
+                ]
+            },
+            "Personne": {
+                "type": "object",
+                "properties": {
+                    "prenoms": {
+                        "type": "string",
+                        "maxLength": 160,
+                        "description": "Tous les prénoms, dans l'ordre de l'état civil."
+                    },
+                    "usuel": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "description": "Le prénom utilisé, si ce n'est pas le premier."
+                    },
+                    "nom": { "type": "string", "maxLength": 120, "description": "Le nom de naissance." },
+                    "nom_usage": { "type": "string", "maxLength": 120 },
+                    "autre_nom": { "type": "string", "maxLength": 120, "description": "Autre écriture, surnom." },
+                    "sexe": {
+                        "enum": ["M", "F"],
+                        "description": "À laisser vide si on ne le sait pas. Ne pas deviner."
+                    },
+                    "branche": {
+                        "type": ["string", "integer"],
+                        "description": "Nom ou numéro. Sans elle, c'est la branche de la personne reliée."
+                    },
+                    "vie": { "enum": ["vivant", "mort", "inconnu"], "default": "inconnu" },
+                    "naissance": { "$ref": "#/components/schemas/Quand" },
+                    "naissance_lieu": { "type": "string", "maxLength": 160 },
+                    "mort": { "$ref": "#/components/schemas/Quand" },
+                    "mort_lieu": { "type": "string", "maxLength": 160 },
+                    "metier": { "type": "string", "maxLength": 240 },
+                    "notes": {
+                        "type": "string",
+                        "maxLength": 8000,
+                        "description": "Ce qu'on sait d'autre, et d'où ça vient."
+                    }
+                }
+            },
+            "Lien": {
+                "type": "object",
+                "required": ["genre", "personne"],
+                "properties": {
+                    "genre": {
+                        "enum": ["parent", "enfant", "conjoint", "fratrie"],
+                        "description": "Ce que la personne ajoutée est pour `personne`. « enfant » : elle est son enfant."
+                    },
+                    "personne": {
+                        "type": "integer",
+                        "description": "Le numéro de quelqu'un qui est déjà dans l'arbre."
+                    },
+                    "autre_parent": { "type": "integer", "description": "Avec « enfant » : l'autre parent." },
+                    "doute": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "true tant que le lien n'est pas prouvé."
+                    },
+                    "adoption": { "type": "boolean", "default": false },
+                    "marie": { "type": "boolean", "default": false, "description": "Avec « conjoint » : mariage." }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+target
+storage
+import
+sauvegardes
+public/build
+public/hot
+*.log
+.livraison
+journal-*.txt

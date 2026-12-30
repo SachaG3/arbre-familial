@@ -1,0 +1,17 @@
+*.log
+.DS_Store
+.env
+.env.*
+!.env.testing
+!.env.example
+/import
+/sauvegardes
+/node_modules
+/public/build
+/public/hot
+/storage/app/private
+/storage/framework
+/storage/logs
+/target
+/journal-*.txt
+/.livraison
