@@ -3,6 +3,7 @@
 use app::acces::{self, Porte};
 use app::jetons;
 use laravel::db;
+use laravel::http::client::Attachment;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 
@@ -24,6 +25,10 @@ async fn dedans(qui: &str, admin: bool) -> Value {
 
 async fn compter(sql: &'static str) -> i64 {
     db::default_connection().unwrap().query(sql).scalar::<i64>().await.unwrap().unwrap_or(0)
+}
+
+async fn executer(sql: &'static str) {
+    db::default_connection().unwrap().query(sql).update().await.unwrap();
 }
 
 async fn ajouter(app: &Application, qui: &str, prenom: &str) -> i64 {
@@ -334,5 +339,72 @@ async fn une_ia_ne_supprime_rien_et_ne_voit_pas_les_vivants(app: Application) {
     let lit = ia(&app, false).await;
     assert!(!lit.code("async () => codemode.request({ path: '/branches' })").await.0);
     let (rate, texte) = lit.code("async () => codemode.request({ method: 'POST', path: '/personnes', body: { prenoms: 'X' } })").await;
+    assert!(rate && texte.contains("seulement lire"), "{texte}");
+}
+
+// ------------------------------------------------------------------ les images envoyées par une IA
+
+/// Un document avec son lien d'envoi. Rend le numéro du document et la fin de l'adresse.
+async fn lien_d_envoi(ia: &Ia<'_>) -> (i64, String) {
+    let (rate, texte) = ia
+        .code("async () => { const { id } = await codemode.request({ method: 'POST', path: '/sources', body: { titre: 'Fiche', source: 'Archives' } }); return { id, ...await codemode.request({ method: 'POST', path: `/sources/${id}/images` }) }; }")
+        .await;
+    assert!(!rate && texte.contains("1 changement gardé"), "{texte}");
+    let v: Value = serde_json::from_str(texte.split("\n\n").next().unwrap()).unwrap();
+    let adresse = v["adresse"].as_str().unwrap();
+    assert!(v["commande"].as_str().unwrap().contains(adresse));
+    (v["id"].as_i64().unwrap(), format!("/depot/{}", adresse.rsplit_once("/depot/").unwrap().1))
+}
+
+#[laravel::test]
+async fn une_ia_envoie_les_images_d_un_document(app: Application) {
+    preparer().await;
+    let ia = ia(&app, true).await;
+    let (id, lien) = lien_d_envoi(&ia).await;
+    assert_eq!(compter("SELECT count(*) FROM depots WHERE length(empreinte) = 64 AND expire_le BETWEEN now() + interval '14 minutes' AND now() + interval '15 minutes'").await, 1);
+
+    // Un envoi refusé ne laisse rien et ne brûle pas le lien.
+    app.post(&lien).await.assert_status(422);
+    app.post(&lien).attach("fichiers[]", Attachment::fake_image("1.png", 90, 90)).attach("fichiers[]", Attachment::fake("2.jpg", 200)).await.assert_status(422);
+    assert_eq!(compter("SELECT count(*) FROM fichiers").await, 0);
+
+    let r = app.post(&lien).attach("fichiers[]", Attachment::fake_image("1.png", 900, 700)).attach("fichiers[]", Attachment::fake_image("2.png", 90, 90)).await.assert_ok().json();
+    assert_eq!((r["document"].as_i64(), r["images"].as_i64()), (Some(id), Some(2)));
+    assert_eq!(compter("SELECT count(*) FROM fichiers WHERE document_id IS NOT NULL AND position IN (1, 2)").await, 2);
+    app.post(&lien).attach("fichiers[]", Attachment::fake_image("3.png", 90, 90)).await.assert_status(404);
+
+    // L'administrateur le voit dans l'historique et peut l'annuler.
+    let op = compter("SELECT max(id) FROM operations WHERE resume = 'a ajouté 2 images au document « Fiche »' AND auteur = 'Claude (IA)'").await;
+    app.post(&format!("/operations/{op}/annuler")).with_session(dedans("Chef", true).await).json(json!({})).await.assert_redirect();
+    assert_eq!(compter("SELECT count(*) FROM fichiers").await, 0);
+}
+
+#[laravel::test]
+async fn un_lien_d_envoi_perime_ou_coupe_ne_marche_plus(app: Application) {
+    preparer().await;
+    let image = || Attachment::fake_image("1.png", 90, 90);
+    app.post("/depot/nimporte").attach("fichiers[]", image()).await.assert_status(404);
+
+    let ia1 = ia(&app, true).await;
+    let (id, lien) = lien_d_envoi(&ia1).await;
+    for (abime, repare) in [
+        ("UPDATE depots SET expire_le = now() - interval '1 second'", "UPDATE depots SET expire_le = now() + interval '5 minutes'"),
+        ("UPDATE jetons SET revoque_le = now()", "UPDATE jetons SET revoque_le = NULL"),
+        ("UPDATE jetons SET ecrire = false", "UPDATE jetons SET ecrire = true"),
+        ("UPDATE documents SET prive = true", "UPDATE documents SET prive = false"),
+        ("UPDATE documents SET supprimee_le = now()", "UPDATE documents SET supprimee_le = NULL"),
+    ] {
+        executer(abime).await;
+        app.post(&lien).attach("fichiers[]", image()).await.assert_status(404);
+        executer(repare).await;
+    }
+    app.post(&lien).attach("fichiers[]", image()).await.assert_ok();
+
+    // Un document privé n'existe pas pour une IA, et un jeton de lecture n'envoie rien.
+    db::query!("UPDATE documents SET prive = true").update().await.unwrap();
+    let demande = format!("async () => codemode.request({{ method: 'POST', path: '/sources/{id}/images' }})");
+    let (rate, texte) = ia1.code(&demande).await;
+    assert!(rate && texte.contains("Introuvable"), "{texte}");
+    let (rate, texte) = ia(&app, false).await.code(&demande).await;
     assert!(rate && texte.contains("seulement lire"), "{texte}");
 }

@@ -35,6 +35,8 @@ L'administrateur crée un jeton dans Réglages, « Accès pour les IA ». L'IA s
 
 C'est un serveur en « code mode », comme celui de Cloudflare : deux outils, `search` (lire la description de l'API) et `execute` (lancer du JavaScript contre elle). Le code tourne dans un bac à sable sans réseau ni fichiers, 20 secondes au plus. Un appel est gardé en entier ou pas du tout, et `essai: true` vérifie sans rien garder. Une IA ne peut rien supprimer et ne voit que le nom des personnes en vie. Elle doit pouvoir joindre le site : si le lien est réservé à Tailscale, elle doit tourner sur un appareil du même réseau.
 
+Pour les vraies images, l'IA demande un lien d'envoi avec `POST /sources/{id}/images` : il sert une seule fois, pendant quinze minutes, pour un seul document (12 images de 25 Mo au plus). Elle envoie ensuite les fichiers avec `curl` sur `/depot/<clé>`. L'envoi apparaît dans l'historique et l'administrateur peut l'annuler. Un jeton coupé ou en lecture seule ferme aussi ses liens.
+
 ## L'import
 
 Le dossier `import/` n'est pas dans ce dépôt : il contient les données de la famille. Sans lui, l'arbre démarre vide et on ajoute la première personne sur le site.

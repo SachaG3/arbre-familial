@@ -5,17 +5,20 @@ use std::pin::Pin;
 
 use laravel::validation::{InvalidInput, Validate, ValidationError};
 use laravel::db;
+use laravel::prelude::route;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::bac::Refus;
 use crate::acces::{Visiteur, sans_accents};
-use crate::http::handlers::{documents, liens, personnes};
+use crate::http::handlers::{depots, documents, liens, personnes};
+use crate::jetons::Jeton;
 use crate::lecture;
 
 pub struct Api {
-    pub qui: Visiteur,
-    pub ecrire: bool,
+    qui: Visiteur,
+    jeton: i64,
+    ecrire: bool,
     /// L'arbre déjà lu, tant que rien n'a changé.
     arbre: Option<Value>,
     pub changements: usize,
@@ -73,8 +76,8 @@ const FICHE: [&str; 14] =
 const LIEN: [&str; 7] = ["genre", "personne", "avec", "autre_parent", "doute", "adoption", "marie"];
 
 impl Api {
-    pub fn new(qui: Visiteur, ecrire: bool) -> Self {
-        Self { qui, ecrire, arbre: None, changements: 0 }
+    pub fn new(jeton: &Jeton) -> Self {
+        Self { qui: jeton.visiteur(), jeton: jeton.id, ecrire: jeton.ecrire, arbre: None, changements: 0 }
     }
 
     /// Répond à une demande. Une écriture refusée ne laisse rien derrière elle.
@@ -101,6 +104,10 @@ impl Api {
             Value::String(t) => serde_json::from_str(t).map_err(|_| non(400, "Le corps n’est pas du JSON."))?,
             _ => return Err(non(400, "Le corps doit être un objet.")),
         };
+        // Demander un lien d'envoi ne change pas encore l'arbre.
+        if let ("POST", ["sources", id, "images"]) = (methode.as_str(), bouts.as_slice()) {
+            return self.deposer(numero(id)?).await;
+        }
         let reponse = match (methode.as_str(), bouts.as_slice()) {
             ("GET", ["personnes"]) => self.chercher(&options["query"]).await,
             ("GET", ["personnes", id]) => self.fiche(numero(id)?).await,
@@ -204,7 +211,7 @@ impl Api {
             .as_array()
             .unwrap_or(&vide)
             .iter()
-            .map(|d| json!({ "id": d["id"], "titre": d["titre"], "date": d["sousTitre"], "type": d["type"], "source": d["source"], "url": d["url"], "description": d["description"] }))
+            .map(|d| json!({ "id": d["id"], "titre": d["titre"], "date": d["sousTitre"], "type": d["type"], "source": d["source"], "url": d["url"], "description": d["description"], "images": d["fichiers"].as_array().map_or(0, Vec::len) }))
             .collect();
         let mut v = resume(arbre, p);
         for (vers, de) in [("prenoms", "prenoms"), ("usuel", "usuel"), ("nom_de_naissance", "nom"), ("nom_usage", "nomUsage"), ("autre_nom", "autreNom"), ("metier", "metier")] {
@@ -339,6 +346,13 @@ impl Api {
         let forme: documents::Document = lire(Value::Object(corps)).await?;
         let id = documents::creer(&self.qui, forme).await.map_err(|e| traduire(&e))?;
         Ok(json!({ "id": id }))
+    }
+
+    async fn deposer(&mut self, id: i64) -> Reponse {
+        let cle = depots::ouvrir(self.jeton, id).await.map_err(|e| traduire(&e))?;
+        let adresse = route!(depots::recevoir, cle).map_err(|e| traduire(&e))?.to_string();
+        let commande = format!("curl -F 'fichiers[]=@page1.jpg' -F 'fichiers[]=@page2.jpg' '{adresse}'");
+        Ok(json!({ "adresse": adresse, "minutes": 15, "commande": commande, "regles": "Une seule fois. JPG, PNG, WebP, GIF ou PDF, 12 fichiers au plus, 25 Mo chacun, dans l’ordre des pages." }))
     }
 }
 

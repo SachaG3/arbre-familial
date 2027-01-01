@@ -146,7 +146,7 @@
         },
         "/sources": {
             "post": {
-                "summary": "Noter une preuve : un acte, un recensement, une page. Un lien et un texte, sans fichier.",
+                "summary": "Noter une preuve : un acte, un recensement, une page. Un lien et un texte ; les images viennent après, par /sources/{id}/images.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -182,6 +182,13 @@
                     }
                 },
                 "responses": { "201": { "description": "{ id }" } }
+            }
+        },
+        "/sources/{id}/images": {
+            "post": {
+                "summary": "Demander une adresse pour envoyer les vraies images d'un document. Elle sert une fois, pendant 15 minutes. L'envoi se fait hors d'ici, avec la commande rendue.",
+                "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+                "responses": { "200": { "description": "{ adresse, minutes, commande, regles }. L'envoi lui-même répond { document, images }." } }
             }
         },
         "/branches": {

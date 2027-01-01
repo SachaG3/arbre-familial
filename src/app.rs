@@ -11,7 +11,7 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_routing(|routing, _| {
-            routing.web(routes::web::routes).routes(routes::ia::routes).health("/up");
+            routing.web(routes::web::routes).routes(routes::ia::routes).api(routes::depot::routes).api_prefix("/depot").health("/up");
         })
         .with_middleware(|middleware, _| {
             // Le site n'écoute que derrière son proxy (Caddy ou Tailscale), dans le réseau privé de Docker.

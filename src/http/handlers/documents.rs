@@ -57,7 +57,7 @@ async fn lier(document: i64, personnes: &[i64]) -> laravel::Result<()> {
 }
 
 /// Range les fichiers envoyés. En cas de refus, toute l'opération est défaite.
-async fn joindre(document: i64, envois: &[UploadedFile]) -> laravel::Result<()> {
+pub async fn joindre(document: i64, envois: &[UploadedFile]) -> laravel::Result<()> {
     let mut position = db::query!("SELECT coalesce(max(position), 0)::bigint FROM fichiers WHERE document_id = {document}").scalar::<i64>().await?.unwrap_or(0) as i32;
     for (i, envoi) in envois.iter().enumerate() {
         position += 1;

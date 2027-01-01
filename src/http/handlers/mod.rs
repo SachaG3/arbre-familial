@@ -1,3 +1,4 @@
+pub mod depots;
 pub mod documents;
 pub mod entree;
 pub mod exports;

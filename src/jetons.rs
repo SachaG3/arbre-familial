@@ -5,6 +5,8 @@ use rand::Rng;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use crate::acces::Visiteur;
+
 const LETTRES: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
 /// Un jeton reconnu.
@@ -29,17 +31,26 @@ pub struct Resume {
     expire: bool,
 }
 
-fn empreinte(jeton: &str) -> String {
+impl Jeton {
+    /// Celui qui signe dans l'historique ce que l'IA fait avec ce jeton.
+    pub fn visiteur(&self) -> Visiteur {
+        Visiteur { id: format!("jeton-{}", self.id), nom: Some(format!("{} (IA)", self.nom)), ..Visiteur::default() }
+    }
+}
+
+pub fn empreinte(jeton: &str) -> String {
     Sha256::digest(jeton.as_bytes()).iter().map(|o| format!("{o:02x}")).collect()
+}
+
+/// 43 lettres au hasard : impossible à deviner.
+pub fn hasard() -> String {
+    let mut hasard = rand::rng();
+    (0..43).map(|_| char::from(LETTRES[hasard.random_range(0..LETTRES.len())])).collect()
 }
 
 /// Crée un jeton et rend son texte. Il n'est gardé nulle part : c'est la seule fois où on le voit.
 pub async fn creer(nom: &str, ecrire: bool, jours: Option<i32>) -> laravel::Result<String> {
-    let clair = {
-        let mut hasard = rand::rng();
-        let suite: String = (0..43).map(|_| char::from(LETTRES[hasard.random_range(0..LETTRES.len())])).collect();
-        format!("arbre_{suite}")
-    };
+    let clair = format!("arbre_{}", hasard());
     let (hache, debut) = (empreinte(&clair), &clair[..11]);
     db::query!(
         "INSERT INTO jetons (nom, empreinte, debut, ecrire, expire_le) VALUES ({nom}, {hache}, {debut}, {ecrire}, now() + make_interval(days => {jours}::int))"

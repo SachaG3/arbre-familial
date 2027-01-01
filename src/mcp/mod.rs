@@ -16,7 +16,6 @@ use tokio::sync::{Semaphore, mpsc};
 
 use self::api::Api;
 use self::bac::Resultat;
-use crate::acces::Visiteur;
 use crate::jetons::{self, Jeton};
 
 const ACTUELLE: &str = "2026-07-28";
@@ -43,6 +42,7 @@ const EXECUTER: &str = "Lance du code JavaScript contre l’API de l’arbre, da
 - POST /liens { genre, personne: id, avec: id } : deux personnes déjà là\n\
 - PATCH /unions/{id} { type: 'mariage'|'couple', date?, lieu? }\n\
 - POST /sources { titre, type?, source?, url?, description?, personnes: [id] }\n\
+- POST /sources/{id}/images : rend une adresse pour envoyer les vraies images du document, avec la commande à lancer hors d’ici\n\
 - GET /branches\n\
 Les dates s’écrivent en français : « 12 mars 1950 », « vers 1920 », « avant 1900 ».\n\n\
 Tout l’appel est gardé ou annulé d’un bloc : si le code lance une erreur, rien ne reste. Avec `essai: true`, le code tourne pour de vrai puis tout est défait.\n\n\
@@ -233,8 +233,7 @@ struct Defaire;
 
 async fn executer(jeton: &Jeton, code: &str, essai: bool) -> laravel::Result<Value> {
     let _place = PLACES.acquire().await.map_err(laravel::Error::from)?;
-    let qui = Visiteur { id: format!("jeton-{}", jeton.id), nom: Some(format!("{} (IA)", jeton.nom)), ..Visiteur::default() };
-    let mut api = Api::new(qui, jeton.ecrire);
+    let mut api = Api::new(jeton);
     let code = code.to_owned();
     let (envoyer, mut recevoir) = mpsc::unbounded_channel();
     let fil = tokio::task::spawn_blocking(move || bac::lancer(&code, SPEC, Some(envoyer)));
